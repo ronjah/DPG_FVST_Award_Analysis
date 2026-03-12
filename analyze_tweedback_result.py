@@ -126,9 +126,12 @@ for i, (cand, res) in enumerate(ranking, 1):
         )
     )
 
-winner = ranking[0][0]
+winner1 = ranking[0][0]
+winner2 = ranking[1][0] if len(ranking) > 1 else None
 
-print("\nWinner:", winner)
+print("\nWinner (1st place):", winner1)
+if winner2:
+    print("2nd place:", winner2)
 
 # -----------------------
 # Voting statistics
@@ -148,7 +151,6 @@ print("Total votes:", total_votes)
 print("Maximum votes for a candidate:", max(votes_per_candidate))
 print("Minimum votes for a candidate:", min(votes_per_candidate))
 
-
 # -----------------------
 # Violin plot
 # -----------------------
@@ -165,10 +167,12 @@ parts = ax.violinplot(
     showextrema=True
 )
 
-# highlight winner
+# highlight first and second place
 for i, body in enumerate(parts['bodies']):
     if i == 0:
         body.set_facecolor("gold")
+    elif i == 1:
+        body.set_facecolor("silver")
     else:
         body.set_facecolor("skyblue")
     body.set_edgecolor("black")
@@ -182,6 +186,68 @@ ax.set_title("Audience Award Voting Results")
 
 ax.invert_yaxis()
 ax.grid(axis="x", linestyle="--", alpha=0.5)
+
+plt.tight_layout()
+plt.show()
+
+# -----------------------
+# Small histogram per candidate
+# -----------------------
+
+fig2, axes = plt.subplots(len(names), 1, figsize=(12, max(6, len(names)*0.25)), sharex=True)
+
+if len(names) == 1:
+    axes = [axes]
+
+for i, (cand, res) in enumerate(ranking):
+    ax = axes[i]
+    ax.hist(res["totals"], bins=np.arange(3.5,21.5,1), color="skyblue", edgecolor="black")
+    ax.set_ylabel(cand, rotation=0, labelpad=200, va="center")
+    ax.set_yticks([])
+    ax.grid(axis="x", linestyle="--", alpha=0.3)
+
+axes[-1].set_xlabel("Total Score (4–20)")
+fig2.suptitle("Vote Distribution per Candidate (Histogram)")
+
+plt.tight_layout()
+plt.show()
+
+
+
+
+# -----------------------
+# Compact horizontal histogram per candidate
+# -----------------------
+
+fig3, ax = plt.subplots(figsize=(12, max(6, len(names)*0.25)))
+
+y_positions = np.arange(len(names))
+
+max_votes = max(len(d["totals"]) for d in results.values())
+
+for i, (cand, res) in enumerate(ranking):
+
+    counts, bins = np.histogram(res["totals"], bins=np.arange(3.5, 21.5, 1))
+    # normalize counts to max width = 1
+    counts = counts / max_votes
+
+    # choose color for top two
+    if i == 0:
+        color = "gold"
+    elif i == 1:
+        color = "silver"
+    else:
+        color = "skyblue"
+
+    for bin_left, count in zip(bins[:-1], counts):
+        ax.barh(y_positions[i], count, left=bin_left+0.5, height=0.8, color=color, edgecolor="black", alpha=0.7)
+
+ax.set_yticks(y_positions)
+ax.set_yticklabels(names)
+ax.invert_yaxis()
+ax.set_xlabel("Total Score (4–20)")
+ax.set_title("Compact Total Score Histogram per Candidate")
+ax.grid(axis="x", linestyle="--", alpha=0.3)
 
 plt.tight_layout()
 plt.show()
