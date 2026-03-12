@@ -4,19 +4,11 @@ import sys
 import numpy as np
 import matplotlib.pyplot as plt
 
-# ---------------------------
-# Command line argument
-# ---------------------------
-
 if len(sys.argv) != 2:
     print("Usage: python analyze_votes.py <votes.csv>")
     sys.exit(1)
 
 file = sys.argv[1]
-
-# ---------------------------
-# Voting categories
-# ---------------------------
 
 categories = [
     "Overall Impression",
@@ -27,18 +19,18 @@ categories = [
 
 pattern = r"(.+): (.+): (.+)"
 
-# ---------------------------
+# -----------------------
 # Read CSV
-# ---------------------------
+# -----------------------
 
 with open(file, newline="") as f:
     reader = csv.reader(f)
     header = next(reader)
     rows = list(reader)
 
-# ---------------------------
+# -----------------------
 # Detect candidates
-# ---------------------------
+# -----------------------
 
 candidates = {}
 
@@ -64,11 +56,14 @@ for i, col in enumerate(header):
     candidates[key][category] = i
 
 
-# ---------------------------
+# -----------------------
 # Compute scores
-# ---------------------------
+# -----------------------
 
 results = {}
+
+talk_count = 0
+poster_count = 0
 
 for cand, cols in candidates.items():
 
@@ -81,6 +76,7 @@ for cand, cols in candidates.items():
         for cat in categories:
 
             if cat in cols:
+
                 val = row[cols[cat]].strip()
 
                 if val != "":
@@ -89,7 +85,7 @@ for cand, cols in candidates.items():
         if scores:
             totals.append(sum(scores))
 
-    if len(totals) == 0:
+    if not totals:
         continue
 
     totals = np.array(totals)
@@ -97,94 +93,95 @@ for cand, cols in candidates.items():
     avg = np.mean(totals)
     std = np.std(totals, ddof=1)
 
-    # 95% confidence interval
-    ci = 1.96 * std / np.sqrt(len(totals))
-
     results[cand] = {
         "totals": totals,
         "average": avg,
-        "ci": ci,
+        "std": std,
         "votes": len(totals)
     }
 
-# ---------------------------
+    if cand.startswith("Talk"):
+        talk_count += 1
+    elif cand.startswith("Poster"):
+        poster_count += 1
+
+
+# -----------------------
 # Ranking
-# ---------------------------
+# -----------------------
 
 ranking = sorted(results.items(), key=lambda x: x[1]["average"], reverse=True)
 
-print("\n=== Candidate Ranking ===")
+print("\n=== Candidate Ranking ===\n")
 
 for i, (cand, res) in enumerate(ranking, 1):
-    print("{}: {}  avg={:.2f}  votes={}".format(
-        i, cand, res["average"], res["votes"])
+
+    print(
+        "{}: {} (avg = {:.2f} ± {:.2f}, votes = {})".format(
+            i,
+            cand,
+            res["average"],
+            res["std"],
+            res["votes"]
+        )
     )
 
 winner = ranking[0][0]
 
 print("\nWinner:", winner)
 
-# ---------------------------
-# Prepare plotting data
-# ---------------------------
+# -----------------------
+# Voting statistics
+# -----------------------
+
+num_candidates = len(ranking)
+votes_per_candidate = [r[1]["votes"] for r in ranking]
+
+total_votes = sum(votes_per_candidate)
+
+print("\n=== Voting statistics ===\n")
+
+print("Number of candidates:", num_candidates)
+print("Number of talks:", talk_count)
+print("Number of posters:", poster_count)
+print("Total votes:", total_votes)
+print("Maximum votes for a candidate:", max(votes_per_candidate))
+print("Minimum votes for a candidate:", min(votes_per_candidate))
+
+
+# -----------------------
+# Violin plot
+# -----------------------
 
 names = [r[0] for r in ranking]
-means = [r[1]["average"] for r in ranking]
-errors = [r[1]["ci"] for r in ranking]
+data = [r[1]["totals"] for r in ranking]
 
-colors = ["gold" if n == winner else "skyblue" for n in names]
+fig, ax = plt.subplots(figsize=(12, max(6, len(names)*0.35)))
 
-# ---------------------------
-# Figure layout
-# ---------------------------
-
-fig = plt.figure(figsize=(14,8))
-
-# ---- Ranking bar chart ----
-
-ax1 = plt.subplot2grid((2,1),(0,0))
-
-y = np.arange(len(names))
-
-ax1.barh(
-    y,
-    means,
-    xerr=errors,
-    color=colors,
-    edgecolor="black",
-    capsize=5
+parts = ax.violinplot(
+    data,
+    vert=False,
+    showmeans=True,
+    showextrema=True
 )
 
-ax1.set_yticks(y)
-ax1.set_yticklabels(names)
+# highlight winner
+for i, body in enumerate(parts['bodies']):
+    if i == 0:
+        body.set_facecolor("gold")
+    else:
+        body.set_facecolor("skyblue")
+    body.set_edgecolor("black")
+    body.set_alpha(0.8)
 
-ax1.invert_yaxis()
+ax.set_yticks(np.arange(1, len(names)+1))
+ax.set_yticklabels(names)
 
-ax1.set_xlabel("Average Score (max 20)")
-ax1.set_title("Audience Award Ranking")
+ax.set_xlabel("Total Score (4–20)")
+ax.set_title("Audience Award Voting Results")
 
-ax1.grid(axis="x", linestyle="--", alpha=0.5)
-
-# ---- Score distributions ----
-
-ax2 = plt.subplot2grid((2,1),(1,0))
-
-for cand, res in ranking:
-
-    jitter = np.random.normal(0,0.03,len(res["totals"]))
-
-    x = np.full_like(res["totals"], means[names.index(cand)])
-
-    ax2.scatter(
-        res["totals"],
-        np.random.normal(names.index(cand),0.05,len(res["totals"])),
-        alpha=0.6
-    )
-
-ax2.set_xlabel("Total Score")
-ax2.set_ylabel("Candidate index")
-ax2.set_title("Distribution of Individual Vote Scores")
-ax2.set_xlim(4,20)
+ax.invert_yaxis()
+ax.grid(axis="x", linestyle="--", alpha=0.5)
 
 plt.tight_layout()
 plt.show()
